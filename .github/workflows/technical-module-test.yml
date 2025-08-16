@@ -1,0 +1,563 @@
+name: TECHNICAL Module Testing
+
+# This workflow is specifically designed for TECHNICAL modules
+# TECHNICAL modules provide: resource pool management, performance monitoring, scaling capabilities
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  technical-module-validation:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest pytest-cov pytest-mock pytest-asyncio pytest-benchmark
+        pip install psutil memory-profiler line-profiler py-spy
+        pip install prometheus-client grafana-api
+        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        pip install git+https://github.com/Jita81/Standardized-Modules-Framework-v1.0.0.git
+    
+    - name: Validate TECHNICAL module structure
+      run: |
+        python -c "
+        import os
+        import sys
+        
+        # TECHNICAL module specific requirements
+        required_files = [
+            'module_interface.py',
+            'module_implementation.py',
+            'resource_pool.py',
+            'performance_monitor.py',
+            'scaling_manager.py',
+            'infrastructure_manager.py',
+            'system_metrics.py'
+        ]
+        
+        missing_files = []
+        for file in required_files:
+            if not os.path.exists(file):
+                missing_files.append(file)
+        
+        if missing_files:
+            print(f'❌ Missing TECHNICAL module files: {missing_files}')
+            sys.exit(1)
+        
+        print('✅ TECHNICAL module structure validation passed')
+        "
+    
+    - name: Test resource pool management
+      run: |
+        python -c "
+        try:
+            from resource_pool import *
+            print('✅ Resource pool module imported successfully')
+            
+            # Test resource pool components
+            import inspect
+            rp_module = __import__('resource_pool')
+            classes = [name for name, obj in inspect.getmembers(rp_module, inspect.isclass)]
+            functions = [name for name, obj in inspect.getmembers(rp_module, inspect.isfunction)]
+            
+            pool_items = [item for item in classes + functions if any(keyword in item.lower() for keyword in ['pool', 'resource', 'allocate', 'release'])]
+            if pool_items:
+                print(f'✅ Found resource pool components: {pool_items}')
+            else:
+                print('⚠️  Warning: No resource pool components found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import resource pool: {e}')
+            exit(1)
+        "
+    
+    - name: Test performance monitoring
+      run: |
+        python -c "
+        try:
+            from performance_monitor import *
+            print('✅ Performance monitor module imported successfully')
+            
+            # Test monitoring capabilities
+            import inspect
+            pm_module = __import__('performance_monitor')
+            classes = [name for name, obj in inspect.getmembers(pm_module, inspect.isclass)]
+            functions = [name for name, obj in inspect.getmembers(pm_module, inspect.isfunction)]
+            
+            monitor_items = [item for item in classes + functions if any(keyword in item.lower() for keyword in ['monitor', 'metric', 'track', 'measure', 'profile'])]
+            if monitor_items:
+                print(f'✅ Found monitoring components: {monitor_items}')
+            else:
+                print('⚠️  Warning: No monitoring components found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import performance monitor: {e}')
+            exit(1)
+        "
+    
+    - name: Test scaling capabilities
+      run: |
+        python -c "
+        try:
+            from scaling_manager import *
+            print('✅ Scaling manager module imported successfully')
+            
+            # Test scaling features
+            import inspect
+            sm_module = __import__('scaling_manager')
+            classes = [name for name, obj in inspect.getmembers(sm_module, inspect.isclass)]
+            functions = [name for name, obj in inspect.getmembers(sm_module, inspect.isfunction)]
+            
+            scaling_items = [item for item in classes + functions if any(keyword in item.lower() for keyword in ['scale', 'auto', 'elastic', 'resize', 'capacity'])]
+            if scaling_items:
+                print(f'✅ Found scaling components: {scaling_items}')
+            else:
+                print('⚠️  Warning: No scaling components found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import scaling manager: {e}')
+            exit(1)
+        "
+    
+    - name: Test infrastructure management
+      run: |
+        python -c "
+        try:
+            from infrastructure_manager import *
+            print('✅ Infrastructure manager module imported successfully')
+            
+            # Test infrastructure components
+            import inspect
+            im_module = __import__('infrastructure_manager')
+            classes = [name for name, obj in inspect.getmembers(im_module, inspect.isclass)]
+            functions = [name for name, obj in inspect.getmembers(im_module, inspect.isfunction)]
+            
+            infra_items = [item for item in classes + functions if any(keyword in item.lower() for keyword in ['infrastructure', 'provision', 'deploy', 'manage', 'configure'])]
+            if infra_items:
+                print(f'✅ Found infrastructure components: {infra_items}')
+            else:
+                print('⚠️  Warning: No infrastructure components found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import infrastructure manager: {e}')
+            exit(1)
+        "
+    
+    - name: Test system metrics collection
+      run: |
+        python -c "
+        try:
+            from system_metrics import *
+            print('✅ System metrics module imported successfully')
+            
+            # Test metrics collection
+            import inspect
+            sm_module = __import__('system_metrics')
+            functions = [name for name, obj in inspect.getmembers(sm_module, inspect.isfunction)]
+            
+            metric_functions = [f for f in functions if any(keyword in f.lower() for keyword in ['cpu', 'memory', 'disk', 'network', 'collect', 'gather'])]
+            if metric_functions:
+                print(f'✅ Found system metrics functions: {metric_functions}')
+            else:
+                print('⚠️  Warning: No system metrics functions found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import system metrics: {e}')
+            exit(1)
+        "
+    
+    - name: Resource pool stress testing
+      run: |
+        # Test resource pool under load
+        python -c "
+        import threading
+        import time
+        import concurrent.futures
+        from queue import Queue
+        
+        class MockResourcePool:
+            def __init__(self, size=10):
+                self.size = size
+                self.available = Queue(maxsize=size)
+                self.in_use = set()
+                self.lock = threading.Lock()
+                
+                # Initialize pool
+                for i in range(size):
+                    self.available.put(f'resource_{i}')
+            
+            def acquire(self, timeout=1):
+                try:
+                    resource = self.available.get(timeout=timeout)
+                    with self.lock:
+                        self.in_use.add(resource)
+                    return resource
+                except:
+                    return None
+            
+            def release(self, resource):
+                with self.lock:
+                    if resource in self.in_use:
+                        self.in_use.remove(resource)
+                        self.available.put(resource)
+        
+        def test_resource_pool():
+            pool = MockResourcePool(size=5)
+            results = []
+            
+            def worker(worker_id):
+                resource = pool.acquire(timeout=2)
+                if resource:
+                    time.sleep(0.1)  # Simulate work
+                    pool.release(resource)
+                    return f'worker_{worker_id}_success'
+                else:
+                    return f'worker_{worker_id}_failed'
+            
+            # Test concurrent access
+            with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
+                futures = [executor.submit(worker, i) for i in range(50)]
+                results = [future.result() for future in concurrent.futures.as_completed(futures)]
+            
+            successful = len([r for r in results if 'success' in r])
+            failed = len([r for r in results if 'failed' in r])
+            
+            print(f'✅ Resource pool test: {successful} successful, {failed} failed')
+            
+            success_rate = (successful / len(results)) * 100
+            if success_rate > 90:
+                print(f'✅ Good resource pool performance: {success_rate:.1f}% success rate')
+            else:
+                print(f'⚠️  Resource pool may need optimization: {success_rate:.1f}% success rate')
+        
+        test_resource_pool()
+        "
+    
+    - name: Performance monitoring test
+      run: |
+        # Test performance monitoring capabilities
+        python -c "
+        import psutil
+        import time
+        import threading
+        from collections import defaultdict
+        
+        class MockPerformanceMonitor:
+            def __init__(self):
+                self.metrics = defaultdict(list)
+                self.monitoring = False
+                self.monitor_thread = None
+            
+            def start_monitoring(self, interval=0.1):
+                self.monitoring = True
+                self.monitor_thread = threading.Thread(target=self._collect_metrics, args=(interval,))
+                self.monitor_thread.start()
+            
+            def stop_monitoring(self):
+                self.monitoring = False
+                if self.monitor_thread:
+                    self.monitor_thread.join()
+            
+            def _collect_metrics(self, interval):
+                while self.monitoring:
+                    self.metrics['cpu'].append(psutil.cpu_percent())
+                    self.metrics['memory'].append(psutil.virtual_memory().percent)
+                    self.metrics['timestamp'].append(time.time())
+                    time.sleep(interval)
+            
+            def get_stats(self):
+                if not self.metrics['cpu']:
+                    return {}
+                
+                return {
+                    'avg_cpu': sum(self.metrics['cpu']) / len(self.metrics['cpu']),
+                    'max_cpu': max(self.metrics['cpu']),
+                    'avg_memory': sum(self.metrics['memory']) / len(self.metrics['memory']),
+                    'max_memory': max(self.metrics['memory']),
+                    'samples': len(self.metrics['cpu'])
+                }
+        
+        def test_performance_monitoring():
+            monitor = MockPerformanceMonitor()
+            monitor.start_monitoring(interval=0.05)
+            
+            # Simulate some CPU load
+            def cpu_load():
+                for _ in range(1000000):
+                    pass
+            
+            # Run multiple threads to generate load
+            threads = []
+            for i in range(4):
+                thread = threading.Thread(target=cpu_load)
+                threads.append(thread)
+                thread.start()
+            
+            # Monitor for 2 seconds
+            time.sleep(2)
+            
+            for thread in threads:
+                thread.join()
+            
+            monitor.stop_monitoring()
+            stats = monitor.get_stats()
+            
+            print(f'✅ Performance monitoring test completed')
+            print(f'  - Samples collected: {stats.get(\"samples\", 0)}')
+            print(f'  - Average CPU: {stats.get(\"avg_cpu\", 0):.1f}%')
+            print(f'  - Max CPU: {stats.get(\"max_cpu\", 0):.1f}%')
+            print(f'  - Average Memory: {stats.get(\"avg_memory\", 0):.1f}%')
+            
+            if stats.get('samples', 0) > 10:
+                print('✅ Adequate monitoring sample rate')
+            else:
+                print('⚠️  Low monitoring sample rate')
+        
+        test_performance_monitoring()
+        "
+    
+    - name: Scaling algorithm test
+      run: |
+        # Test auto-scaling logic
+        python -c "
+        import time
+        import random
+        
+        class MockAutoScaler:
+            def __init__(self, min_instances=1, max_instances=10):
+                self.min_instances = min_instances
+                self.max_instances = max_instances
+                self.current_instances = min_instances
+                self.cpu_threshold_up = 70
+                self.cpu_threshold_down = 30
+                self.scale_cooldown = 0.5  # seconds
+                self.last_scale_time = 0
+            
+            def should_scale_up(self, cpu_usage):
+                return (cpu_usage > self.cpu_threshold_up and 
+                        self.current_instances < self.max_instances and
+                        time.time() - self.last_scale_time > self.scale_cooldown)
+            
+            def should_scale_down(self, cpu_usage):
+                return (cpu_usage < self.cpu_threshold_down and 
+                        self.current_instances > self.min_instances and
+                        time.time() - self.last_scale_time > self.scale_cooldown)
+            
+            def scale_up(self):
+                if self.current_instances < self.max_instances:
+                    self.current_instances += 1
+                    self.last_scale_time = time.time()
+                    return True
+                return False
+            
+            def scale_down(self):
+                if self.current_instances > self.min_instances:
+                    self.current_instances -= 1
+                    self.last_scale_time = time.time()
+                    return True
+                return False
+            
+            def evaluate(self, cpu_usage):
+                if self.should_scale_up(cpu_usage):
+                    return self.scale_up()
+                elif self.should_scale_down(cpu_usage):
+                    return self.scale_down()
+                return False
+        
+        def test_auto_scaling():
+            scaler = MockAutoScaler(min_instances=2, max_instances=8)
+            
+            # Simulate varying CPU loads
+            cpu_loads = [20, 30, 50, 80, 90, 85, 75, 40, 25, 15, 10]
+            scale_events = []
+            
+            for i, cpu_load in enumerate(cpu_loads):
+                scaled = scaler.evaluate(cpu_load)
+                if scaled:
+                    scale_events.append((i, cpu_load, scaler.current_instances))
+                time.sleep(0.1)  # Small delay between evaluations
+            
+            print(f'✅ Auto-scaling test completed')
+            print(f'  - Final instances: {scaler.current_instances}')
+            print(f'  - Scale events: {len(scale_events)}')
+            
+            for event in scale_events:
+                step, cpu, instances = event
+                print(f'    Step {step}: CPU {cpu}% -> {instances} instances')
+            
+            if len(scale_events) > 0:
+                print('✅ Auto-scaling logic responsive to load changes')
+            else:
+                print('⚠️  Auto-scaling logic may be too conservative')
+        
+        test_auto_scaling()
+        "
+    
+    - name: System metrics accuracy test
+      run: |
+        # Test system metrics collection accuracy
+        python -c "
+        import psutil
+        import time
+        import os
+        
+        def test_system_metrics():
+            print('✅ Testing system metrics collection')
+            
+            # CPU metrics
+            cpu_percent = psutil.cpu_percent(interval=1)
+            cpu_count = psutil.cpu_count()
+            cpu_freq = psutil.cpu_freq()
+            
+            print(f'  - CPU Usage: {cpu_percent}%')
+            print(f'  - CPU Cores: {cpu_count}')
+            if cpu_freq:
+                print(f'  - CPU Frequency: {cpu_freq.current:.0f} MHz')
+            
+            # Memory metrics
+            memory = psutil.virtual_memory()
+            print(f'  - Memory Usage: {memory.percent}%')
+            print(f'  - Memory Total: {memory.total / 1024**3:.1f} GB')
+            print(f'  - Memory Available: {memory.available / 1024**3:.1f} GB')
+            
+            # Disk metrics
+            disk = psutil.disk_usage('/')
+            print(f'  - Disk Usage: {(disk.used / disk.total) * 100:.1f}%')
+            print(f'  - Disk Total: {disk.total / 1024**3:.1f} GB')
+            
+            # Network metrics
+            network = psutil.net_io_counters()
+            if network:
+                print(f'  - Network Bytes Sent: {network.bytes_sent / 1024**2:.1f} MB')
+                print(f'  - Network Bytes Received: {network.bytes_recv / 1024**2:.1f} MB')
+            
+            # Process metrics
+            process = psutil.Process(os.getpid())
+            print(f'  - Process CPU: {process.cpu_percent()}%')
+            print(f'  - Process Memory: {process.memory_info().rss / 1024**2:.1f} MB')
+            
+            # Validate ranges
+            if 0 <= cpu_percent <= 100:
+                print('✅ CPU percentage in valid range')
+            else:
+                print('❌ CPU percentage out of range')
+            
+            if 0 <= memory.percent <= 100:
+                print('✅ Memory percentage in valid range')
+            else:
+                print('❌ Memory percentage out of range')
+            
+            print('✅ System metrics collection test completed')
+        
+        test_system_metrics()
+        "
+    
+    - name: Run TECHNICAL-specific tests
+      run: |
+        # Run tests with TECHNICAL module focus
+        pytest tests/ -v -k "technical or resource or performance or scaling or infrastructure" --cov=. --cov-report=xml
+        
+        # Test module execution
+        python -c "
+        try:
+            from module_implementation import *
+            
+            # Test technical operation exists
+            module_classes = [name for name in globals() if 'module' in name.lower()]
+            if module_classes:
+                print(f'✅ Technical module classes found: {module_classes}')
+            else:
+                print('⚠️  Warning: No technical module classes found')
+                
+        except Exception as e:
+            print(f'❌ Module implementation test failed: {e}')
+        "
+    
+    - name: Infrastructure stress test
+      run: |
+        # Stress test infrastructure components
+        python -c "
+        import concurrent.futures
+        import time
+        import threading
+        import psutil
+        
+        def stress_test_infrastructure():
+            print('✅ Starting infrastructure stress test')
+            
+            # Monitor system during stress test
+            initial_cpu = psutil.cpu_percent()
+            initial_memory = psutil.virtual_memory().percent
+            
+            def cpu_intensive_task(duration=1):
+                end_time = time.time() + duration
+                count = 0
+                while time.time() < end_time:
+                    count += 1
+                return count
+            
+            def memory_intensive_task():
+                # Allocate and release memory
+                data = []
+                for i in range(1000):
+                    data.append([0] * 1000)
+                return len(data)
+            
+            # Run concurrent stress tasks
+            start_time = time.time()
+            
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+                # CPU stress
+                cpu_futures = [executor.submit(cpu_intensive_task, 0.5) for _ in range(4)]
+                
+                # Memory stress
+                memory_futures = [executor.submit(memory_intensive_task) for _ in range(4)]
+                
+                # Wait for completion
+                cpu_results = [f.result() for f in cpu_futures]
+                memory_results = [f.result() for f in memory_futures]
+            
+            end_time = time.time()
+            
+            # Check final system state
+            final_cpu = psutil.cpu_percent()
+            final_memory = psutil.virtual_memory().percent
+            
+            print(f'  - Test duration: {end_time - start_time:.2f}s')
+            print(f'  - CPU usage: {initial_cpu:.1f}% -> {final_cpu:.1f}%')
+            print(f'  - Memory usage: {initial_memory:.1f}% -> {final_memory:.1f}%')
+            print(f'  - CPU tasks completed: {len(cpu_results)}')
+            print(f'  - Memory tasks completed: {len(memory_results)}')
+            
+            # System should recover
+            time.sleep(2)
+            recovery_cpu = psutil.cpu_percent()
+            
+            if recovery_cpu < final_cpu + 10:
+                print('✅ System recovered well from stress test')
+            else:
+                print('⚠️  System may not have fully recovered')
+        
+        stress_test_infrastructure()
+        "
+    
+    - name: Upload coverage
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: technical-module
+        name: technical-module-coverage

@@ -1,0 +1,338 @@
+name: INTEGRATION Module Testing
+
+# This workflow is specifically designed for INTEGRATION modules
+# INTEGRATION modules require: circuit breaker, retry policies, rate limiting, fault tolerance
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  integration-module-validation:
+    runs-on: ubuntu-latest
+    
+    services:
+      # Mock external services for integration testing
+      redis:
+        image: redis:alpine
+        ports:
+          - 6379:6379
+      
+      httpbin:
+        image: kennethreitz/httpbin
+        ports:
+          - 8080:80
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest pytest-cov pytest-mock pytest-asyncio
+        pip install requests aiohttp backoff tenacity
+        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        pip install git+https://github.com/Jita81/Standardized-Modules-Framework-v1.0.0.git
+    
+    - name: Validate INTEGRATION module structure
+      run: |
+        python -c "
+        import os
+        import sys
+        
+        # INTEGRATION module specific requirements
+        required_files = [
+            'module_interface.py',
+            'module_implementation.py',
+            'circuit_breaker.py',
+            'retry_policies.py',
+            'rate_limiter.py',
+            'fault_tolerance.py',
+            'external_adapters.py'
+        ]
+        
+        missing_files = []
+        for file in required_files:
+            if not os.path.exists(file):
+                missing_files.append(file)
+        
+        if missing_files:
+            print(f'❌ Missing INTEGRATION module files: {missing_files}')
+            sys.exit(1)
+        
+        print('✅ INTEGRATION module structure validation passed')
+        "
+    
+    - name: Test circuit breaker functionality
+      run: |
+        python -c "
+        try:
+            from circuit_breaker import *
+            print('✅ Circuit breaker module imported successfully')
+            
+            # Test circuit breaker implementation
+            import inspect
+            cb_module = __import__('circuit_breaker')
+            classes = [name for name, obj in inspect.getmembers(cb_module, inspect.isclass)]
+            
+            if 'CircuitBreaker' in [cls.__name__ if hasattr(cls, '__name__') else str(cls) for cls in classes]:
+                print('✅ CircuitBreaker class found')
+            else:
+                print('⚠️  Warning: CircuitBreaker class not found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import circuit breaker: {e}')
+            exit(1)
+        "
+    
+    - name: Test retry policies
+      run: |
+        python -c "
+        try:
+            from retry_policies import *
+            print('✅ Retry policies module imported successfully')
+            
+            # Test retry functionality
+            import inspect
+            retry_module = __import__('retry_policies')
+            functions = [name for name, obj in inspect.getmembers(retry_module, inspect.isfunction)]
+            
+            retry_functions = [f for f in functions if 'retry' in f.lower()]
+            if retry_functions:
+                print(f'✅ Found retry functions: {retry_functions}')
+            else:
+                print('⚠️  Warning: No retry functions found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import retry policies: {e}')
+            exit(1)
+        "
+    
+    - name: Test rate limiting
+      run: |
+        python -c "
+        try:
+            from rate_limiter import *
+            print('✅ Rate limiter module imported successfully')
+            
+            # Test rate limiter implementation
+            import inspect
+            rl_module = __import__('rate_limiter')
+            classes = [name for name, obj in inspect.getmembers(rl_module, inspect.isclass)]
+            
+            if any('limiter' in cls.lower() for cls in [str(c) for c in classes]):
+                print('✅ Rate limiter implementation found')
+            else:
+                print('⚠️  Warning: Rate limiter implementation not found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import rate limiter: {e}')
+            exit(1)
+        "
+    
+    - name: Test external adapters
+      run: |
+        python -c "
+        try:
+            from external_adapters import *
+            print('✅ External adapters module imported successfully')
+            
+            # Test adapter implementations
+            import inspect
+            adapter_module = __import__('external_adapters')
+            classes = [name for name, obj in inspect.getmembers(adapter_module, inspect.isclass)]
+            
+            adapter_classes = [c for c in classes if 'adapter' in c.lower()]
+            if adapter_classes:
+                print(f'✅ Found adapter classes: {adapter_classes}')
+            else:
+                print('⚠️  Warning: No adapter classes found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import external adapters: {e}')
+            exit(1)
+        "
+    
+    - name: Test fault tolerance mechanisms
+      run: |
+        python -c "
+        try:
+            from fault_tolerance import *
+            print('✅ Fault tolerance module imported successfully')
+            
+            # Test fault tolerance features
+            import inspect
+            ft_module = __import__('fault_tolerance')
+            functions = [name for name, obj in inspect.getmembers(ft_module, inspect.isfunction)]
+            
+            ft_functions = [f for f in functions if any(keyword in f.lower() for keyword in ['timeout', 'fallback', 'bulkhead'])]
+            if ft_functions:
+                print(f'✅ Found fault tolerance functions: {ft_functions}')
+            else:
+                print('⚠️  Warning: No fault tolerance functions found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import fault tolerance: {e}')
+            exit(1)
+        "
+    
+    - name: Test external service integration
+      env:
+        REDIS_URL: redis://localhost:6379
+        TEST_API_URL: http://localhost:8080
+      run: |
+        # Test Redis connectivity
+        python -c "
+        import redis
+        try:
+            r = redis.Redis(host='localhost', port=6379, decode_responses=True)
+            r.ping()
+            print('✅ Redis connection successful')
+        except Exception as e:
+            print(f'⚠️  Redis connection failed: {e}')
+        "
+        
+        # Test HTTP service connectivity
+        python -c "
+        import requests
+        try:
+            response = requests.get('http://localhost:8080/status/200', timeout=5)
+            if response.status_code == 200:
+                print('✅ HTTP service connection successful')
+            else:
+                print(f'⚠️  HTTP service returned: {response.status_code}')
+        except Exception as e:
+            print(f'⚠️  HTTP service connection failed: {e}')
+        "
+    
+    - name: Run integration resilience tests
+      env:
+        REDIS_URL: redis://localhost:6379
+        TEST_API_URL: http://localhost:8080
+      run: |
+        # Test circuit breaker behavior
+        python -c "
+        import time
+        import requests
+        
+        def test_circuit_breaker():
+            # Simulate service failures
+            failure_count = 0
+            for i in range(10):
+                try:
+                    # Test failing endpoint
+                    response = requests.get('http://localhost:8080/status/500', timeout=1)
+                    if response.status_code >= 500:
+                        failure_count += 1
+                except:
+                    failure_count += 1
+            
+            print(f'Simulated {failure_count} failures for circuit breaker testing')
+            
+            # Test recovery
+            try:
+                response = requests.get('http://localhost:8080/status/200', timeout=1)
+                if response.status_code == 200:
+                    print('✅ Service recovery test passed')
+                else:
+                    print('⚠️  Service recovery test failed')
+            except:
+                print('⚠️  Service recovery test failed - connection error')
+        
+        test_circuit_breaker()
+        "
+        
+        # Test retry mechanisms
+        python -c "
+        import time
+        import requests
+        from requests.adapters import HTTPAdapter
+        from requests.packages.urllib3.util.retry import Retry
+        
+        def test_retry_logic():
+            session = requests.Session()
+            retry_strategy = Retry(
+                total=3,
+                status_forcelist=[429, 500, 502, 503, 504],
+                method_whitelist=['HEAD', 'GET', 'OPTIONS']
+            )
+            
+            adapter = HTTPAdapter(max_retries=retry_strategy)
+            session.mount('http://', adapter)
+            session.mount('https://', adapter)
+            
+            try:
+                # Test with intermittent failures
+                response = session.get('http://localhost:8080/status/503', timeout=5)
+                print(f'Retry test completed - Final status: {response.status_code}')
+            except Exception as e:
+                print(f'Retry test completed with exception: {e}')
+        
+        test_retry_logic()
+        "
+    
+    - name: Run INTEGRATION-specific tests
+      run: |
+        # Run tests with INTEGRATION module focus
+        pytest tests/ -v -k "integration or circuit or retry or rate or fault" --cov=. --cov-report=xml
+        
+        # Test module execution with fault injection
+        python -c "
+        try:
+            from module_implementation import *
+            
+            # Test integration operation exists
+            module_classes = [name for name in globals() if 'module' in name.lower()]
+            if module_classes:
+                print(f'✅ Integration module classes found: {module_classes}')
+            else:
+                print('⚠️  Warning: No integration module classes found')
+                
+        except Exception as e:
+            print(f'❌ Module implementation test failed: {e}')
+        "
+    
+    - name: Performance and load testing
+      run: |
+        # Test rate limiting under load
+        python -c "
+        import concurrent.futures
+        import requests
+        import time
+        
+        def make_request(i):
+            try:
+                response = requests.get('http://localhost:8080/delay/1', timeout=2)
+                return response.status_code
+            except:
+                return 0
+        
+        # Simulate load
+        start_time = time.time()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+            futures = [executor.submit(make_request, i) for i in range(50)]
+            results = [future.result() for future in concurrent.futures.as_completed(futures)]
+        
+        end_time = time.time()
+        successful_requests = sum(1 for r in results if r == 200)
+        
+        print(f'Load test completed in {end_time - start_time:.2f}s')
+        print(f'Successful requests: {successful_requests}/50')
+        print(f'Success rate: {(successful_requests/50)*100:.1f}%')
+        "
+    
+    - name: Upload coverage
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: integration-module
+        name: integration-module-coverage

@@ -1,0 +1,312 @@
+name: Docker & Kubernetes Testing
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'k8s/**'
+      - '.github/workflows/docker-test.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'k8s/**'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  docker-build-test:
+    runs-on: ubuntu-latest
+    if: contains(github.event.head_commit.message, '[docker]') || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Check if Docker files exist
+      id: docker-check
+      run: |
+        if [ -f "Dockerfile" ]; then
+          echo "has-dockerfile=true" >> $GITHUB_OUTPUT
+        else
+          echo "has-dockerfile=false" >> $GITHUB_OUTPUT
+        fi
+        
+        if [ -f "docker-compose.yml" ]; then
+          echo "has-compose=true" >> $GITHUB_OUTPUT
+        else
+          echo "has-compose=false" >> $GITHUB_OUTPUT
+        fi
+    
+    - name: Set up Docker Buildx
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Log in to Container Registry
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Extract metadata
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha
+          type=raw,value=latest,enable={{is_default_branch}}
+    
+    - name: Build Docker image
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        push: false
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+        target: test
+        load: true
+    
+    - name: Test Docker image
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      run: |
+        # Get the first tag for testing
+        IMAGE_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
+        
+        # Test container startup
+        echo "Testing container startup..."
+        docker run --rm -d --name test-container $IMAGE_TAG || {
+          echo "Container failed to start"
+          docker logs test-container
+          exit 1
+        }
+        
+        # Wait for container to be ready
+        sleep 5
+        
+        # Check if container is still running
+        if docker ps --filter "name=test-container" --format "table {{.Names}}" | grep -q test-container; then
+          echo "✅ Container is running successfully"
+          
+          # Run health check if available
+          docker exec test-container ps aux || true
+          docker exec test-container python --version || true
+          
+          # Run tests inside container if test script exists
+          if docker exec test-container ls /app/run_tests.py >/dev/null 2>&1; then
+            echo "Running tests inside container..."
+            docker exec test-container python /app/run_tests.py
+          elif docker exec test-container ls /app/tests >/dev/null 2>&1; then
+            echo "Running pytest inside container..."
+            docker exec test-container pytest /app/tests/ -v
+          fi
+        else
+          echo "❌ Container is not running"
+          docker logs test-container
+          exit 1
+        fi
+        
+        # Cleanup
+        docker stop test-container || true
+    
+    - name: Test with docker-compose
+      if: steps.docker-check.outputs.has-compose == 'true'
+      run: |
+        echo "Testing docker-compose setup..."
+        
+        # Start services
+        docker-compose up -d
+        
+        # Wait for services to be ready
+        sleep 10
+        
+        # Check service health
+        docker-compose ps
+        
+        # Run tests against the composed services
+        if docker-compose exec -T app python --version >/dev/null 2>&1; then
+          echo "✅ App service is responding"
+          
+          # Run tests if available
+          if docker-compose exec -T app ls run_tests.py >/dev/null 2>&1; then
+            docker-compose exec -T app python run_tests.py
+          elif docker-compose exec -T app ls tests >/dev/null 2>&1; then
+            docker-compose exec -T app pytest tests/ -v
+          fi
+        fi
+        
+        # Check logs for errors
+        docker-compose logs
+        
+        # Cleanup
+        docker-compose down
+    
+    - name: Security scan with Trivy
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: ${{ steps.meta.outputs.tags }}
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+    
+    - name: Upload Trivy scan results
+      if: steps.docker-check.outputs.has-dockerfile == 'true'
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'trivy-results.sarif'
+    
+    - name: Push Docker image
+      if: steps.docker-check.outputs.has-dockerfile == 'true' && github.event_name != 'pull_request'
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  kubernetes-test:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Check for Kubernetes manifests
+      id: k8s-check
+      run: |
+        if [ -d "k8s" ] || [ -d "kubernetes" ]; then
+          echo "has-k8s=true" >> $GITHUB_OUTPUT
+          if [ -d "k8s" ]; then
+            echo "k8s-dir=k8s" >> $GITHUB_OUTPUT
+          else
+            echo "k8s-dir=kubernetes" >> $GITHUB_OUTPUT
+          fi
+        else
+          echo "has-k8s=false" >> $GITHUB_OUTPUT
+        fi
+    
+    - name: Set up kubectl
+      if: steps.k8s-check.outputs.has-k8s == 'true'
+      uses: azure/setup-kubectl@v3
+      with:
+        version: 'latest'
+    
+    - name: Set up kind cluster
+      if: steps.k8s-check.outputs.has-k8s == 'true'
+      uses: helm/kind-action@v1.4.0
+      with:
+        cluster_name: test-cluster
+    
+    - name: Validate Kubernetes manifests
+      if: steps.k8s-check.outputs.has-k8s == 'true'
+      run: |
+        K8S_DIR="${{ steps.k8s-check.outputs.k8s-dir }}"
+        
+        # Validate YAML syntax
+        for file in $K8S_DIR/*.yaml $K8S_DIR/*.yml; do
+          if [ -f "$file" ]; then
+            echo "Validating $file..."
+            kubectl apply --dry-run=client -f "$file"
+          fi
+        done
+    
+    - name: Deploy to test cluster
+      if: steps.k8s-check.outputs.has-k8s == 'true'
+      run: |
+        K8S_DIR="${{ steps.k8s-check.outputs.k8s-dir }}"
+        
+        # Create namespace if it doesn't exist
+        kubectl create namespace test-module || true
+        
+        # Apply manifests
+        kubectl apply -f $K8S_DIR/ -n test-module
+        
+        # Wait for deployment to be ready
+        if kubectl get deployment -n test-module >/dev/null 2>&1; then
+          kubectl wait --for=condition=available --timeout=300s deployment --all -n test-module
+        fi
+        
+        # Check pod status
+        kubectl get pods -n test-module
+        kubectl get services -n test-module
+        
+        # Run smoke tests if deployment is ready
+        if kubectl get pods -n test-module -o jsonpath='{.items[0].status.phase}' | grep -q Running; then
+          echo "✅ Kubernetes deployment successful"
+          
+          # Port forward and test if service exists
+          if kubectl get service -n test-module >/dev/null 2>&1; then
+            SERVICE_NAME=$(kubectl get service -n test-module -o jsonpath='{.items[0].metadata.name}')
+            kubectl port-forward service/$SERVICE_NAME 8080:80 -n test-module &
+            
+            # Give port-forward time to establish
+            sleep 5
+            
+            # Test service availability
+            curl -f http://localhost:8080/health || echo "Health check not available"
+          fi
+        else
+          echo "❌ Kubernetes deployment failed"
+          kubectl describe pods -n test-module
+          kubectl logs -l app=test-module -n test-module
+          exit 1
+        fi
+    
+    - name: Helm chart testing
+      if: steps.k8s-check.outputs.has-k8s == 'true'
+      run: |
+        # Check if Helm chart exists
+        if [ -f "helm/Chart.yaml" ] || [ -f "chart/Chart.yaml" ]; then
+          # Install Helm
+          curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+          
+          # Find chart directory
+          if [ -f "helm/Chart.yaml" ]; then
+            CHART_DIR="helm"
+          else
+            CHART_DIR="chart"
+          fi
+          
+          # Lint chart
+          helm lint $CHART_DIR
+          
+          # Template and validate
+          helm template test-release $CHART_DIR --debug
+          
+          # Install chart
+          helm install test-release $CHART_DIR --namespace test-module --create-namespace
+          
+          # Test installation
+          helm test test-release --namespace test-module || true
+          
+          # Cleanup
+          helm uninstall test-release --namespace test-module
+        fi
+    
+    - name: Cleanup
+      if: always() && steps.k8s-check.outputs.has-k8s == 'true'
+      run: |
+        kubectl delete namespace test-module --ignore-not-found=true

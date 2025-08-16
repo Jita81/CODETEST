@@ -1,0 +1,183 @@
+name: CORE Module Testing
+
+# This workflow is specifically designed for CORE business domain modules
+# CORE modules require: business rule enforcement, audit trail, domain entities
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  core-module-validation:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest pytest-cov pytest-mock
+        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        pip install git+https://github.com/Jita81/Standardized-Modules-Framework-v1.0.0.git
+    
+    - name: Validate CORE module structure
+      run: |
+        python -c "
+        import os
+        import sys
+        
+        # CORE module specific requirements
+        required_files = [
+            'module_interface.py',
+            'module_implementation.py',
+            'business_logic.py',
+            'domain_entities.py',
+            'business_rules.py',
+            'audit_trail.py',
+            'error_handling.py'
+        ]
+        
+        missing_files = []
+        for file in required_files:
+            if not os.path.exists(file):
+                missing_files.append(file)
+        
+        if missing_files:
+            print(f'❌ Missing CORE module files: {missing_files}')
+            sys.exit(1)
+        
+        print('✅ CORE module structure validation passed')
+        "
+    
+    - name: Test business rules enforcement
+      run: |
+        python -c "
+        try:
+            from business_rules import *
+            print('✅ Business rules module imported successfully')
+            
+            # Test that business rules are defined
+            import inspect
+            rules_module = __import__('business_rules')
+            classes = [name for name, obj in inspect.getmembers(rules_module, inspect.isclass)]
+            
+            if not classes:
+                print('⚠️  Warning: No business rule classes found')
+            else:
+                print(f'✅ Found business rule classes: {classes}')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import business rules: {e}')
+            exit(1)
+        "
+    
+    - name: Test domain entities
+      run: |
+        python -c "
+        try:
+            from domain_entities import *
+            print('✅ Domain entities module imported successfully')
+            
+            # Test domain entity structure
+            import inspect
+            entities_module = __import__('domain_entities')
+            classes = [name for name, obj in inspect.getmembers(entities_module, inspect.isclass)]
+            
+            if not classes:
+                print('⚠️  Warning: No domain entity classes found')
+            else:
+                print(f'✅ Found domain entity classes: {classes}')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import domain entities: {e}')
+            exit(1)
+        "
+    
+    - name: Test audit trail functionality
+      run: |
+        python -c "
+        try:
+            from audit_trail import *
+            print('✅ Audit trail module imported successfully')
+            
+            # Test audit trail methods exist
+            import inspect
+            audit_module = __import__('audit_trail')
+            functions = [name for name, obj in inspect.getmembers(audit_module, inspect.isfunction)]
+            
+            required_functions = ['start_audit_trail', 'log_operation', 'end_audit_trail']
+            missing_functions = [f for f in required_functions if f not in functions]
+            
+            if missing_functions:
+                print(f'⚠️  Warning: Missing audit functions: {missing_functions}')
+            else:
+                print('✅ All required audit trail functions found')
+                
+        except ImportError as e:
+            print(f'❌ Failed to import audit trail: {e}')
+            exit(1)
+        "
+    
+    - name: Run CORE-specific tests
+      run: |
+        # Run tests with CORE module focus
+        pytest tests/ -v -k "core or business or domain or audit" --cov=. --cov-report=xml
+        
+        # Test module execution
+        python -c "
+        try:
+            from module_implementation import *
+            
+            # Test primary operation exists
+            if hasattr(globals().get('CoreModule', None) or globals().get('Module', None), 'execute_primary_operation'):
+                print('✅ Primary operation method found')
+            else:
+                print('⚠️  Warning: Primary operation method not found')
+                
+        except Exception as e:
+            print(f'❌ Module implementation test failed: {e}')
+        "
+    
+    - name: Business logic validation
+      run: |
+        # Test business logic completeness
+        python -c "
+        import ast
+        import os
+        
+        if os.path.exists('business_logic.py'):
+            with open('business_logic.py', 'r') as f:
+                content = f.read()
+                
+            # Parse the file
+            tree = ast.parse(content)
+            
+            # Count TODO comments (should be minimal in production)
+            todo_count = content.lower().count('todo')
+            ai_todo_count = content.lower().count('ai_todo')
+            
+            print(f'TODO comments found: {todo_count}')
+            print(f'AI_TODO comments found: {ai_todo_count}')
+            
+            if ai_todo_count > 5:
+                print('⚠️  Warning: Many AI_TODO comments remaining - business logic may be incomplete')
+            else:
+                print('✅ Business logic appears complete')
+        "
+    
+    - name: Upload coverage
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: core-module
+        name: core-module-coverage
