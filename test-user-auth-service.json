@@ -1,0 +1,244 @@
+{
+  "microservice_type": "user-authentication-service",
+  "domain": "identity-management",
+  "module_type": "CORE",
+  "tdd_tests": [
+    {
+      "test_name": "test_user_registration_valid_data",
+      "description": "Test successful user registration with valid email and password",
+      "expected_behavior": "Should create new user account and return user ID with 201 status",
+      "test_data": {
+        "email": "test@example.com",
+        "password": "SecurePass123!",
+        "first_name": "John",
+        "last_name": "Doe"
+      }
+    },
+    {
+      "test_name": "test_user_registration_duplicate_email", 
+      "description": "Test user registration fails with duplicate email",
+      "expected_behavior": "Should return 409 Conflict with appropriate error message",
+      "test_data": {
+        "email": "existing@example.com",
+        "password": "SecurePass123!"
+      }
+    },
+    {
+      "test_name": "test_user_login_valid_credentials",
+      "description": "Test successful login with valid credentials",
+      "expected_behavior": "Should return JWT token and user profile with 200 status",
+      "test_data": {
+        "email": "test@example.com", 
+        "password": "SecurePass123!"
+      }
+    },
+    {
+      "test_name": "test_user_login_invalid_credentials",
+      "description": "Test login fails with invalid credentials",
+      "expected_behavior": "Should return 401 Unauthorized without exposing user existence",
+      "test_data": {
+        "email": "test@example.com",
+        "password": "WrongPassword"
+      }
+    },
+    {
+      "test_name": "test_password_reset_request",
+      "description": "Test password reset request generates secure token",
+      "expected_behavior": "Should send reset email and store secure token with expiration",
+      "test_data": {
+        "email": "test@example.com"
+      }
+    },
+    {
+      "test_name": "test_jwt_token_validation",
+      "description": "Test JWT token validation for protected endpoints",
+      "expected_behavior": "Should validate token signature and expiration correctly",
+      "test_data": {
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+      }
+    },
+    {
+      "test_name": "test_user_profile_update",
+      "description": "Test authenticated user can update their profile",
+      "expected_behavior": "Should update user data and return updated profile with 200 status",
+      "test_data": {
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "phone": "+1234567890"
+      }
+    },
+    {
+      "test_name": "test_account_lockout_after_failed_attempts",
+      "description": "Test account locks after 5 failed login attempts",
+      "expected_behavior": "Should lock account for 15 minutes after 5 failed attempts",
+      "test_data": {
+        "email": "test@example.com",
+        "failed_attempts": 5
+      }
+    }
+  ],
+  "requirements": {
+    "performance": "< 200ms response time for authentication endpoints",
+    "security": "JWT tokens, bcrypt password hashing, rate limiting, input validation",
+    "scalability": "Handle 1000+ concurrent authentication requests", 
+    "availability": "99.9% uptime with graceful error handling",
+    "compliance": "GDPR compliant user data handling and deletion"
+  },
+  "integrations": [
+    "email-service",
+    "audit-logging",
+    "user-profile-service"
+  ],
+  "api_endpoints": [
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "description": "User registration endpoint",
+      "request_schema": {
+        "email": "string",
+        "password": "string", 
+        "first_name": "string",
+        "last_name": "string"
+      },
+      "response_schema": {
+        "user_id": "string",
+        "email": "string",
+        "created_at": "datetime"
+      }
+    },
+    {
+      "method": "POST", 
+      "path": "/auth/login",
+      "description": "User login endpoint",
+      "request_schema": {
+        "email": "string",
+        "password": "string"
+      },
+      "response_schema": {
+        "access_token": "string",
+        "refresh_token": "string",
+        "expires_in": "integer",
+        "user_profile": "object"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh",
+      "description": "Token refresh endpoint", 
+      "request_schema": {
+        "refresh_token": "string"
+      },
+      "response_schema": {
+        "access_token": "string",
+        "expires_in": "integer"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "description": "User logout endpoint",
+      "request_schema": {
+        "token": "string"
+      },
+      "response_schema": {
+        "message": "string"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password-reset-request",
+      "description": "Password reset request endpoint",
+      "request_schema": {
+        "email": "string"
+      },
+      "response_schema": {
+        "message": "string"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password-reset-confirm", 
+      "description": "Password reset confirmation endpoint",
+      "request_schema": {
+        "token": "string",
+        "new_password": "string"
+      },
+      "response_schema": {
+        "message": "string"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/auth/profile",
+      "description": "Get user profile (protected)",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      },
+      "response_schema": {
+        "user_id": "string",
+        "email": "string",
+        "first_name": "string", 
+        "last_name": "string",
+        "created_at": "datetime",
+        "last_login": "datetime"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/profile",
+      "description": "Update user profile (protected)",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      },
+      "request_schema": {
+        "first_name": "string",
+        "last_name": "string",
+        "phone": "string"
+      },
+      "response_schema": {
+        "user_id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "phone": "string",
+        "updated_at": "datetime"
+      }
+    }
+  ],
+  "database_schema": {
+    "users": {
+      "id": "UUID PRIMARY KEY",
+      "email": "VARCHAR(255) UNIQUE NOT NULL",
+      "password_hash": "VARCHAR(255) NOT NULL",
+      "first_name": "VARCHAR(100)",
+      "last_name": "VARCHAR(100)", 
+      "phone": "VARCHAR(20)",
+      "is_active": "BOOLEAN DEFAULT TRUE",
+      "is_verified": "BOOLEAN DEFAULT FALSE",
+      "failed_login_attempts": "INTEGER DEFAULT 0",
+      "locked_until": "TIMESTAMP NULL",
+      "created_at": "TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+      "updated_at": "TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+      "last_login": "TIMESTAMP NULL"
+    },
+    "password_reset_tokens": {
+      "id": "UUID PRIMARY KEY", 
+      "user_id": "UUID REFERENCES users(id)",
+      "token": "VARCHAR(255) UNIQUE NOT NULL",
+      "expires_at": "TIMESTAMP NOT NULL",
+      "used": "BOOLEAN DEFAULT FALSE",
+      "created_at": "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+    }
+  },
+  "environment_variables": {
+    "JWT_SECRET": "Secret key for JWT token signing",
+    "JWT_EXPIRES_IN": "JWT token expiration time (default: 1h)",
+    "BCRYPT_ROUNDS": "Number of bcrypt hashing rounds (default: 12)",
+    "MAX_LOGIN_ATTEMPTS": "Maximum failed login attempts (default: 5)",
+    "LOCKOUT_DURATION": "Account lockout duration in minutes (default: 15)",
+    "DATABASE_URL": "PostgreSQL database connection string",
+    "EMAIL_SERVICE_URL": "Email service endpoint for notifications",
+    "RATE_LIMIT_REQUESTS": "Rate limit requests per minute (default: 100)",
+    "RATE_LIMIT_WINDOW": "Rate limit window in minutes (default: 1)"
+  }
+}
